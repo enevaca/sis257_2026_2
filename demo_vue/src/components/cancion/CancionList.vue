@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import http from '@/plugins/axios'
-import { Button, Dialog, InputGroup, InputGroupAddon, InputText } from 'primevue'
+import { Button, Dialog, InputGroup, InputGroupAddon, InputText, Paginator } from 'primevue'
+import type { PageState } from 'primevue/paginator'
 import type { Cancion } from '@/models/cancion'
-import VideoModal from '../VideoModal.vue';
+import VideoModal from '../VideoModal.vue'
 
 const ENDPOINT = 'canciones'
 const canciones = ref<Cancion[]>([])
@@ -14,18 +15,38 @@ const videoAbierto = ref<boolean>(false)
 const videoUrl = ref<string>('')
 const emit = defineEmits(['edit'])
 
+// Estados de paginación
+const paginaActual = ref<number>(1)
+const limite = ref<number>(10)
+const totalRegistros = ref<number>(0)
+
 async function obtenerLista() {
-  canciones.value = await http.get(ENDPOINT).then((response) => response.data)
+  const response = await http.get(ENDPOINT, {
+    params: {
+      page: paginaActual.value,
+      limit: limite.value,
+      search: busqueda.value.trim() || undefined,
+    },
+  })
+  canciones.value = response.data.data
+  totalRegistros.value = response.data.total
 }
 
-const cancionesFiltradas = computed(() => {
-  return canciones.value.filter(
-    (cancion) =>
-      cancion.nombre.toLowerCase().includes(busqueda.value.toLowerCase()) ||
-      cancion.album.nombre.toLowerCase().includes(busqueda.value.toLowerCase()) ||
-      cancion.album.artista.nombre.toLowerCase().includes(busqueda.value.toLowerCase()) ||
-      cancion.genero.descripcion.toLowerCase().includes(busqueda.value.toLowerCase()),
-  )
+// Evento cuando el usuario cambia de página o de cantidad por página
+function onPageChange(event: PageState) {
+  paginaActual.value = event.page + 1 // PrimeVue empieza en índice 0
+  limite.value = event.rows
+  obtenerLista()
+}
+
+// Debounce manual para no saturar el backend mientras escribe
+let searchTimeout: ReturnType<typeof setTimeout>
+watch(busqueda, () => {
+  clearTimeout(searchTimeout)
+  searchTimeout = setTimeout(() => {
+    paginaActual.value = 1 // Reiniciar a la página 1 al buscar
+    obtenerLista()
+  }, 400)
 })
 
 function emitirEdicion(cancion: Cancion) {
@@ -39,8 +60,16 @@ function mostrarEliminarConfirm(cancion: Cancion) {
 
 async function eliminar() {
   await http.delete(`${ENDPOINT}/${cancionDelete.value?.id}`)
+  if (canciones.value.length === 1 && paginaActual.value > 1) {
+    paginaActual.value--
+  }
   await obtenerLista()
   mostrarConfirmDialog.value = false
+}
+
+function abrirVideo(url: string) {
+  videoUrl.value = url
+  videoAbierto.value = true
 }
 
 onMounted(() => {
@@ -51,7 +80,7 @@ defineExpose({ obtenerLista })
 
 <template>
   <div>
-    <InputGroup>
+    <InputGroup class="mb-3">
       <InputGroupAddon><i class="pi pi-search"></i></InputGroupAddon>
       <InputText
         v-model="busqueda"
@@ -59,6 +88,7 @@ defineExpose({ obtenerLista })
         placeholder="Buscar por titulo, artista, album o género"
       />
     </InputGroup>
+
     <table>
       <thead>
         <tr>
@@ -74,8 +104,9 @@ defineExpose({ obtenerLista })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(cancion, index) in cancionesFiltradas" :key="cancion.id">
-          <td>{{ index + 1 }}</td>
+        <tr v-for="(cancion, index) in canciones" :key="cancion.id">
+          <!-- Numeración continua según la página -->
+          <td>{{ (paginaActual - 1) * limite + index + 1 }}</td>
           <td>{{ cancion.nombre }}</td>
           <td><img :src="cancion.album.artista.fotografia" alt="foto" width="90" height="90" /></td>
           <td>{{ cancion.album.artista.nombre }}</td>
@@ -89,7 +120,7 @@ defineExpose({ obtenerLista })
               aria-label="Enlace"
               text
               as="a"
-              @click.prevent="videoAbierto = true; videoUrl = cancion.url"
+              @click.prevent="abrirVideo(cancion.url)"
             />
             <Button icon="pi pi-pencil" aria-label="Editar" text @click="emitirEdicion(cancion)" />
             <Button
@@ -100,11 +131,22 @@ defineExpose({ obtenerLista })
             />
           </td>
         </tr>
-        <tr v-if="cancionesFiltradas.length === 0">
-          <td colspan="4">No se encontraron resultados</td>
+        <tr v-if="canciones.length === 0">
+          <td colspan="9">No se encontraron resultados</td>
         </tr>
       </tbody>
     </table>
+
+    <!-- Componente Paginador de PrimeVue -->
+    <Paginator
+      :rows="limite"
+      :totalRecords="totalRegistros"
+      :rowsPerPageOptions="[2, 10, 20, 50]"
+      :first="(paginaActual - 1) * limite"
+      @page="onPageChange"
+      class="mt-3"
+    />
+
     <VideoModal v-model="videoAbierto" :url="videoUrl" titulo="Power HTML Template" />
     <Dialog
       v-model:visible="mostrarConfirmDialog"
@@ -126,7 +168,8 @@ defineExpose({ obtenerLista })
 </template>
 
 <style scoped>
-.acciones > button, .acciones a {
+.acciones > button,
+.acciones a {
   width: 20px;
   margin-inline: 2px;
 }

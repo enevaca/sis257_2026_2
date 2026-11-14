@@ -54,7 +54,7 @@ onBeforeUnmount(() => observer?.disconnect())
     <div class="logo">
       <a href="#" @click.prevent="irA('section1')"><em>Music</em> SIS257</a>
     </div>
-    <a href="#" class="menu-link" @click.prevent="menuOpen = !menuOpen">
+    <a href="#" class="menu-link" :class="{ active: menuOpen }" @click.prevent="menuOpen = !menuOpen">
       <i class="fa fa-bars"></i>
     </a>
     <nav class="main-nav" :class="{ active: menuOpen }" role="navigation">
@@ -92,3 +92,27 @@ onBeforeUnmount(() => observer?.disconnect())
     </nav>
   </header>
 </template>
+
+<style scoped>
+@media screen and (max-width: 950px) {
+  .main-nav {
+    display: none !important;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease-out;
+  }
+
+  .main-nav.active {
+    display: block !important;
+    max-height: 100vh;
+    overflow-y: auto;
+  }
+
+  .main-nav.active .sub-menu {
+    display: block;
+    position: static;
+    opacity: 1;
+    visibility: visible;
+  }
+}
+</style>
