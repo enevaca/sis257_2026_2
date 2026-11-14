@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query } from '@nestjs/common';
 import { CancionesService } from './canciones.service';
 import { CreateCancionDto } from './dto/create-cancion.dto';
 import { UpdateCancionDto } from './dto/update-cancion.dto';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -17,8 +18,8 @@ export class CancionesController {
   }
 
   @Get()
-  findAll() {
-    return this.cancionesService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.cancionesService.findAll(query);
   }
 
   @Get(':id')

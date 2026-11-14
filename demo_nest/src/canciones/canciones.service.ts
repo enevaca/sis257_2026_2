@@ -3,7 +3,8 @@ import { CreateCancionDto } from './dto/create-cancion.dto';
 import { UpdateCancionDto } from './dto/update-cancion.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cancion } from './entities/cancion.entity';
-import { Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 
 @Injectable()
 export class CancionesService {
@@ -21,7 +22,7 @@ export class CancionesService {
     return this.cancionRepository.save(cancion);
   }
 
-  async findAll(): Promise<Cancion[]> {
+  async findAll(query: PaginationQueryDto) {
     // return this.cancionRepository.find({
     //   select: {
     //     id: true,
@@ -35,7 +36,10 @@ export class CancionesService {
     //   relations: { album: { artista: true }, genero: true },
     //   order: { nombre: 'ASC' },
     // });
-    return this.cancionRepository
+    const { page = 1, limit = 10, search } = query;
+    const skip = (page - 1) * limit;
+
+    const qb = this.cancionRepository
       .createQueryBuilder('canciones')
       .innerJoin('canciones.album', 'album')
       .innerJoin('album.artista', 'artista')
@@ -53,9 +57,34 @@ export class CancionesService {
         'artista.fotografia',
         'genero.id',
         'genero.descripcion',
-      ])
+      ]);
+
+    // Filtro de búsqueda en backend
+    if (search && search.trim() !== '') {
+      qb.andWhere(
+        new Brackets(subQb => {
+          subQb
+            .where('canciones.nombre ILIKE :search', { search: `%${search}%` })
+            .orWhere('album.nombre ILIKE :search', { search: `%${search}%` })
+            .orWhere('artista.nombre ILIKE :search', { search: `%${search}%` })
+            .orWhere('genero.descripcion ILIKE :search', { search: `%${search}%` });
+        }),
+      );
+    }
+
+    const [data, total] = await qb
       .orderBy('canciones.nombre', 'ASC')
-      .getMany();
+      .skip(skip)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findOne(id: number): Promise<Cancion> {

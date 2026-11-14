@@ -10,6 +10,7 @@ import { CancionesModule } from './canciones/canciones.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { AuthModule } from './auth/auth.module';
 
+const isLocal = process.env.DB_HOST === 'localhost' || process.env.DB_HOST === '127.0.0.1';
 @Module({
   imports: [
     ConfigModule.forRoot(),
@@ -23,6 +24,7 @@ import { AuthModule } from './auth/auth.module';
       entities: [__dirname + '*/**/*.entity{.ts,.js}'],
       synchronize: true,
       autoLoadEntities: true,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
     }),
     ArtistasModule,
     GenerosModule,
