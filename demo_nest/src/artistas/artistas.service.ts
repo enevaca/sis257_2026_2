@@ -14,7 +14,7 @@ export class ArtistasService {
       nombre: createArtistaDto.nombre,
       nacionalidad: createArtistaDto.nacionalidad,
     });
-    if (artista) throw new ConflictException('El artista ya existe');
+    if (artista) throw new ConflictException(`El artista ${artista.id} ya existe`);
 
     artista = new Artista();
     Object.assign(artista, createArtistaDto);
